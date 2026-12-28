@@ -10,17 +10,21 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Install test dependencies
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
-      - name: Existing tests and browser smoke check
+      - name: Existing build and tests
+        run: |
+          node build.mjs --check
+          npm test
+      - name: Browser start check
+        if: always()
         shell: bash
         run: |
-          npm test
           python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/migration-server.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in {1..30}; do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
