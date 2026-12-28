@@ -177,8 +177,7 @@ const Save = {
   },
 };
 
-/* T10 (v14.0): a normal download: Blob, object URL, a temporary <a download>. The claude.ai artifact
-   helper (window.claude.use('downloads')) is only an optional first try. Resolves 'saved', 'declined' or 'failed'. */
+/* T10 (v14.0): normal browser download. Resolves 'saved', 'declined' or 'failed'. */
 async function saveFile14(name, txt, dlP) {
   let dl = null;
   try { dl = dlP ? await dlP : null; } catch (e) { dl = null; }

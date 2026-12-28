@@ -66,8 +66,8 @@ const UI = {
       rd.readAsText(f);
     });
     for (const b of this.el.toggles.querySelectorAll('.tog')) b.addEventListener('click', (e) => { e.preventDefault(); this.flip(b.dataset.set); });
-    // T10: the claude.ai viewer can hand a file to the player (optional first try); elsewhere a normal download
-    try { this.dlP = window.claude && window.claude.use ? window.claude.use('downloads') : null; } catch (e) { this.dlP = null; }
+    // Use normal browser downloads.
+    this.dlP = null;
     this.buildChars();
     this.buildItemCards();
     this.buildModes();

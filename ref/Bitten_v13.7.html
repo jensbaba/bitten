@@ -12014,8 +12014,8 @@ const UI = {
       rd.readAsText(f);
     });
     for (const b of this.el.toggles.querySelectorAll('.tog')) b.addEventListener('click', (e) => { e.preventDefault(); this.flip(b.dataset.set); });
-    // the claude.ai viewer can hand a file to the player; elsewhere the save code is the way out
-    try { this.dlP = window.claude && window.claude.use ? window.claude.use('downloads') : null; } catch (e) { this.dlP = null; }
+    // Use normal browser downloads.
+    this.dlP = null;
     this.buildChars();
     this.buildItemCards();
     this.buildModes();
@@ -17007,7 +17007,7 @@ Object.assign(UI, {
     try { dl = this.dlP ? await this.dlP : null; } catch (e) { dl = null; }
     if (dl) {
       try { await dl.save({ filename: name, data: txt }); this.textsMsg('Texts file downloaded. Edit it, then load it here.'); }
-      catch (e) { this.textsMsg(e && e.code === 'declined' ? 'Download cancelled.' : 'Downloads do not work here. Ask Claude for the texts file.'); }
+      catch (e) { this.textsMsg(e && e.code === 'declined' ? 'Download cancelled.' : 'Download failed. Try another browser.'); }
       return;
     }
     try {
@@ -17015,7 +17015,7 @@ Object.assign(UI, {
       const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       this.textsMsg('Texts file downloaded. Edit it, then load it here.');
-    } catch (e) { this.textsMsg('Downloads do not work here. Ask Claude for the texts file.'); }
+    } catch (e) { this.textsMsg('Download failed. Try another browser.'); }
   },
 });
 
