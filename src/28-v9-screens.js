@@ -237,6 +237,12 @@ Object.assign(UI, {
     }
   },
   buildItemCards() {
+    /* v15: twelve files add powerups while the game loads and each asked for all cards again: thousands of figures built and thrown
+       away before the menu showed. During loading the request is kept and done once at the end. */
+    if (!CHUNKS14.core) {
+      if (!this.cards15) { this.cards15 = true; CHUNKS14.whenCore(() => { UI.buildItemCards(); if (UI.filterItems9) UI.filterItems9(); }); }
+      return;
+    }
     const fill = (boxId, ids, src, cls, tag) => {
       const box = this.el[boxId]; if (!box) return;
       box.innerHTML = '';

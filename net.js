@@ -19,7 +19,7 @@
   const B = window.__bitten = window.__bitten || {};
   const safe = (fn, fb) => { try { return fn(); } catch (e) { try { errNote14(e, 'net'); } catch (e2) { /* ignore */ } return fb; } };
   const T = (s) => (typeof sayF9 === 'function' ? sayF9(s) : s);
-  const PROTO = 'bitten-net-14.10-1';
+  const PROTO = 'bitten-net-15.0-1';
   const STEP = 1 / 60, CHECK = 60, MAXP = 4;
   const ID_PREFIX = 'bitten14-';
   const LINES = ['Host a game', 'Join', 'Room code', 'Leave', 'Copy invite link', 'Link copied', 'Waiting for players', 'Connecting',
@@ -30,7 +30,7 @@
     'is choosing', 'Out of sync, repaired', 'Online', 'Mode', 'ping', 'Looking for the room', 'No direct link, trying the relay', 'relay', 'direct',
     'Share invite', 'Could not connect. Check the internet connection and try again.', 'More', 'Share level', 'Pick a level to share',
     'Level shared', 'is back', 'Catching up', 'You are back in', 'shared a level', 'Save', 'Saved', 'Saved to your maps. Play it in the Map Maker.', 'Play together', 'No maps yet. Build one in the Map Maker.',
-    'Levels from the lobby', 'Close', 'Examples', 'Your maps', 'Too fast, wait a moment'];
+    'Levels from the lobby', 'Close', 'Examples', 'Your maps', 'Too fast, wait a moment', 'is lagging'];
   safe(() => { for (const s of LINES) if (!TEXT_LIT9.messages.includes(s)) TEXT_LIT9.messages.push(s); });
 
   /* ================================================================ rng with a readable state (repairs) */
@@ -385,7 +385,7 @@
     }
     if (!mem) return;
     if (m.t === 'me') { mem.name = cleanName(m.name, mem.slot); if (/^P\d$/.test(mem.name)) mem.name = 'P' + (mem.slot + 1); if (CHARS[m.char]) mem.char = m.char; mem.look = m.look | 0; lobbyCast(); return; }
-    if (m.t === 'in') { if (Array.isArray(m.d)) mem.in = m.d; return; }
+    if (m.t === 'in') { mem.heard = performance.now(); if (Array.isArray(m.d)) mem.in = m.d; return; }
     if (m.t === 'act') { if (S.running && mem.slot === NET.decider) NET.events.push({ k: 'act', s: mem.slot, a: m.a }); return; }
     if (m.t === 'h') { const mine = NET.hashes && NET.hashes.get(m.n); if (mine != null && mine !== m.h) { NET.desync++; NET.needFix = true; } return; }
     if (m.t === 'fixme') { NET.needFix = true; return; }
@@ -424,12 +424,11 @@
     for (const m of S.members) { m.away = false; m.in = null; m.dashN = -1; m.pingN = -1; }
     const fixed = safe(() => (B.gm14 ? B.gm14.seedNum() : null), null);   /* v14.2: Game Maker seed */
     const seed = fixed != null ? fixed : (RAND14.real() * 4294967296) >>> 0;
-    const msg = { t: 'start', seed, mode: onlineMode(), members: pubMembers(), save: JSON.parse(JSON.stringify(Save.data)), opts: optsNow() };
+    const msg = { t: 'start', seed, mode: onlineMode(), members: pubMembers(), save: JSON.parse(JSON.stringify(Save.data)) };
     for (const m of S.members) if (m.link) m.link.send(msg);
     beginRun(msg);
     NET.startMsg = msg; NET.log = []; NET.logFull = false;
   }
-  const optsNow = () => safe(() => (B.OPTS7 ? JSON.parse(JSON.stringify(B.OPTS7)) : null), null);
 
   /* ================================================================ guest */
   function guestJoin(code) {
@@ -468,11 +467,19 @@
     }
     if (m.t === 'b') {
       if (!NET.live) return;
-      for (const x of m.L) {
-        if (x[0] < NET.want) continue;                       // a repeat
-        if (x[0] > NET.want) { const now = performance.now(); if (now - (NET.rsT || 0) > 400 && S.link) { NET.rsT = now; S.link.send({ t: 'rs', n: NET.want }); } break; }
+      if (m.L.length) arrived(m.L[0][0], m.L[m.L.length - 1][0]);
+      const F = NET.early || (NET.early = new Map());
+      for (const x of m.L) if (x[0] >= NET.want) F.set(x[0], x);       // a repeat is skipped, one that came too early waits here
+      for (let x; (x = F.get(NET.want)); ) {
+        F.delete(NET.want);
         const ins = unpackIns(x[1], NET.lastIns); NET.lastIns = ins;
         NET.queue.push([x[0], ins, x[2] || 0, x[3] || 0]); NET.want++;
+      }
+      /* something is missing. Out of order fixes itself within a moment, so ask the host again only when it stays away */
+      if (!F.size) NET.gapT = 0;
+      else {
+        const now = performance.now(); if (!NET.gapT) NET.gapT = now;
+        if (now - NET.gapT > 60 && now - (NET.rsT || 0) > 250 && S.link) { NET.rsT = now; S.link.send({ t: 'rs', n: NET.want }); }
       }
       return;
     }
@@ -599,18 +606,18 @@
 
   /* guests play on the host's save (unlocks, powerup pool, custom run, game options) so every peer builds the
      same run. Their own save comes back when the run ends; local look and sound settings stay their own. */
-  const LOCAL_SETTINGS = ['music', 'shake', 'vibrate', 'numbers', 'info', 'fx', 'party', 'rq14', 'debug14', 'ctSeen24', 'coopNames14'];
+  const LOCAL_SETTINGS = ['music', 'shake', 'vibrate', 'numbers', 'info', 'fx', 'party', 'rq14', 'debug14', 'ctSeen24', 'coopNames14', 'dmgnum14', 'autofire14', 'desc12', 'shakeK15', 'parts15', 'flash15'];
   function swapSave(msg) {
-    const mine = Save.data, st0 = Save.store, opts = optsNow();
+    const mine = Save.data, st0 = Save.store;
     const d = JSON.parse(JSON.stringify(msg.save));
     d.settings = Object.assign({}, d.settings || {});
     for (const k of LOCAL_SETTINGS) if (mine.settings && k in mine.settings) d.settings[k] = mine.settings[k];
     d.sound = mine.sound;
     Save.data = d; Save.store = function () { return true; };
-    if (msg.opts && B.OPTS7) Object.assign(B.OPTS7, msg.opts);
+    /* v15: OPTS7 holds the HUD size, the boss music volume and the fps counter: this screen's own, the host's are not copied over them */
     const base = JSON.parse(JSON.stringify(d));
     NET.keep = () => {
-      Save.data = mine; Save.store = st0; if (opts && B.OPTS7) { for (const k of Object.keys(B.OPTS7)) delete B.OPTS7[k]; Object.assign(B.OPTS7, opts); }
+      Save.data = mine; Save.store = st0;
       safe(() => { keepProgress(mine, base, d); Save.store(); if (typeof Meta !== 'undefined') Meta.check(); });
     };
   }
@@ -637,7 +644,7 @@
     else NET.keep = null;
     S.running = true;
     NET.tick = 0; NET.acc = 0; NET.queue = []; NET.events = []; NET.menu = false; NET.decider = -1; G.panel14 = null; NET.hashes = new Map(); NET.hist = new Map(); NET.fixAt = -1; NET.needFix = false; NET.wantFix = false; NET.fixWait = 0;
-    NET.want = 0; NET.ring = []; NET.rsT = 0; NET.lastIns = null; NET.inLast = null; NET.inSent = 0; NET.fixSaid = false; for (const m of S.members) { m.pend = null; m.sentT = 0; }
+    NET.want = 0; NET.early = new Map(); NET.gapT = 0; NET.ring = []; NET.rsT = 0; NET.lastIns = null; NET.inLast = null; NET.inSent = 0; NET.fixSaid = false; NET.arrT = 0; NET.win = null; NET.buf = null; SN.n = 0; for (const m of S.members) { m.pend = null; m.sentT = 0; }
     NET.local = { dashN: 0, pingN: 0 };
     NET.srcs = msg.members.map((m) => new NetSource(m.slot));
     const C = B.coop14;
@@ -686,6 +693,39 @@
     TM.list = TM.list.filter((t) => t.at > n);
     for (const t of due) { gameRandOn(); try { t.fn.apply(window, t.args); } catch (e) { errNote14(e, 'net timer'); } finally { gameRandOff(); } }
   }
+  /* v15: smooth drawing between ticks. Online the game moves in steps of 1/60 s, a screen refreshes whenever it likes: some
+     frames showed two steps, some none. snap() notes where everything was before a tick, the render wrapper below draws at the
+     right spot between that and now and puts every number back exactly, so the simulation never sees it. */
+  const SN = { o: [], x: [], y: [], n: 0, a: [], ang: [], an: 0, t: 0 };
+  const keepXY = (o) => { const i = SN.n++; SN.o[i] = o; SN.x[i] = o.x; SN.y[i] = o.y; };
+  function snap() {
+    SN.n = 0; SN.an = 0; SN.t = G.t; SN.room = G.room;
+    const R = G.room; if (!R || document.hidden) return;
+    for (const P of G.players) {
+      keepXY(P);
+      for (const k in P) { const v = P[k]; if (v && typeof v === 'object' && typeof v.x === 'number' && typeof v.y === 'number' && !v.room && !v.pts) keepXY(v); }
+      if (P.halo && P.halo.orbs) for (const o of P.halo.orbs) if (o.x != null) keepXY(o);
+    }
+    for (const s of R.snakes) { keepXY(s); SN.a[SN.an] = s; SN.ang[SN.an++] = s.drawAng; for (const p of s.pts) keepXY(p); }
+    for (const s of G.seeds) keepXY(s);
+    for (const v of G.venom) keepXY(v);
+    for (const p of R.pickups) if (p.vx || p.vy) keepXY(p);
+    for (const b of R.balls) keepXY(b);
+    for (const k of R.carts) keepXY(k);
+  }
+  function between() {
+    const f = Math.max(0, Math.min(1, NET.acc / STEP));
+    if (!SN.n || SN.room !== G.room || G.trans || f >= 1) return null;
+    const n = SN.n, X = [], Y = [], A = [], t = G.t;
+    for (let i = 0; i < n; i++) {
+      const o = SN.o[i], x = o.x, y = o.y, dx = x - SN.x[i], dy = y - SN.y[i]; X[i] = x; Y[i] = y;
+      if (dx * dx + dy * dy > 1600) continue;               // a jump (portal, wrap, door), not a step
+      o.x = SN.x[i] + dx * f; o.y = SN.y[i] + dy * f;
+    }
+    for (let i = 0; i < SN.an; i++) { const s = SN.a[i]; A[i] = s.drawAng; s.drawAng = SN.ang[i] + angDiff(SN.ang[i], s.drawAng) * f; }
+    if (t > SN.t && t - SN.t < 0.05) G.t = SN.t + (t - SN.t) * f;
+    return () => { G.t = t; for (let i = n - 1; i >= 0; i--) { SN.o[i].x = X[i]; SN.o[i].y = Y[i]; } for (let i = 0; i < SN.an; i++) SN.a[i].drawAng = A[i]; };
+  }
   /* one tick, the same on every peer */
   function simTick(b) { return inSim(() => simTick0(b)); }
   function simTick0(b) {
@@ -725,7 +765,7 @@
       /* a repair: the guest copies this state right after it runs tick n (the host fills it in below) */
       const fixHere = NET.needFix && (n + 1) % CHECK === 0;
       if (fixHere) NET.needFix = false;
-      simTick(b);
+      snap(); simTick(b);
       if (fixHere) b[3] = fixBlob();
       const w = [n, packIns(ins, NET.lastIns)]; NET.lastIns = ins;
       if (ev || b[3]) { w.push(ev); if (b[3]) w.push(b[3]); }
@@ -742,15 +782,32 @@
       if (P.length >= 2 || P.some((b) => b.length > 3)) m.link.send({ t: 'b', L: m.pend.splice(0) });
     }
   }
-  /* ---------------- guest loop: run the bundles that came in, a little faster when behind */
+  /* v15: a small buffer that follows the connection. Tick n should arrive at a steady beat; the spread between the earliest and
+     the latest arrivals of the last seconds says how uneven the line is, and that is how far behind the earliest one the guest
+     plays: one tick on a good line, up to six on a bad one. The clock bends a little to stay there, so bunched up messages no
+     longer show as a stop and a jump. */
+  const TICK = STEP * 1000;
+  function arrived(first, last) {
+    const now = performance.now(), W = NET.win || (NET.win = {}), early = now - last * TICK, late = now - first * TICK;
+    NET.arrT = now;
+    if (W.t == null || early - W.lo > 260) { W.t = now; W.a = W.lo = early; W.b = W.hi = late; W.pa = Infinity; W.pb = -Infinity; }   // the start, or the host stood still
+    if (now - W.t > 1500) { W.t = now; W.pa = W.a; W.pb = W.b; W.a = early; W.b = late; }
+    W.a = Math.min(W.a, early); W.b = Math.max(W.b, late); W.lo = Math.min(W.a, W.pa); W.hi = Math.max(W.b, W.pb);
+    const want = Math.max(1, Math.min(6, (W.hi - W.lo) / TICK + 0.4));
+    NET.buf = NET.buf == null ? want : NET.buf + (want - NET.buf) * (want > NET.buf ? 0.5 : 0.02);
+  }
+  /* ---------------- guest loop: run the bundles that came in, on that beat */
   function guestPump(dt) {
-    const Q = NET.queue;
-    NET.acc = Math.min(NET.acc + dt, STEP * 4);
+    const Q = NET.queue, W = NET.win;
+    // how many ticks this guest is behind where it wants to be (negative: ahead of it)
+    const over = W && W.lo != null ? (performance.now() - W.lo) / TICK - NET.buf - (NET.tick + NET.acc / STEP - 1) : 0;
+    NET.acc = Math.min(NET.acc + dt * (1 + Math.max(-0.12, Math.min(0.3, over * 0.08))), STEP * 4);
     let k = 0;
     const far = Q.length > 120;                               /* v14.10: catching up after a return: many ticks per frame */
-    const extra = far ? Math.min(Q.length - 3, 360) : Q.length > 6 ? Math.min(Q.length - 3, 30) : 0;
+    const extra = far ? Math.min(Q.length - 3, 360) : over > 14 && Q.length > 8 ? Math.min(Q.length - 3, 30) : 0;
     while (Q.length && ((NET.acc >= STEP - 1e-6) || k < extra)) {
       if (NET.acc >= STEP - 1e-6) NET.acc -= STEP;
+      if (!far || Q.length < 4) snap();
       simTick(Q.shift()); k++;
       if (k > (far ? 360 : 40)) break;
     }
@@ -1020,10 +1077,33 @@
   safe(() => {
     const r0 = render;
     render = function () {
-      if (NET.live && S.role === 'guest' && G.players && G.players[S.me]) return withPlayer(G.players[S.me], () => r0.apply(this, arguments));
-      return r0.apply(this, arguments);
+      if (!NET.live) return r0.apply(this, arguments);
+      const back = safe(between, null);
+      try { return S.role === 'guest' && G.players && G.players[S.me] ? withPlayer(G.players[S.me], () => r0.apply(this, arguments)) : r0.apply(this, arguments); }
+      finally { if (back) back(); safe(linkChip); }
     };
   });
+  /* v15: the line, in the run: the ping for a guest, and a word when somebody's connection stalls */
+  function linkChip() {
+    if (G.state !== 'play') return;
+    const now = performance.now(); let txt = '', col = '#8fe07a';
+    if (S.role === 'guest') {
+      if (NET.arrT && now - NET.arrT > 700) { txt = T('Waiting for the host'); col = '#ffb43a'; }
+      else if (S.ping) { txt = S.ping + ' ms'; col = S.ping < 90 ? '#8fe07a' : S.ping < 180 ? '#ffd23a' : '#ff7a5a'; }
+    } else { const m = S.members.find((x) => x.link && !x.away && x.heard && now - x.heard > 1500); if (m) { txt = m.name + ' ' + T('is lagging'); col = '#ffb43a'; } }
+    if (!txt) return;
+    const c = View.ctx; c.save(); c.setTransform(View.dpr, 0, 0, View.dpr, 0, 0);
+    c.font = '700 11px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const w = c.measureText(txt).width + 22, x = View.W / 2, y = 11;
+    c.fillStyle = 'rgba(12,8,8,0.66)'; rrect(c, x - w / 2, y - 8, w, 16, 8); c.fill();
+    c.fillStyle = col; circle(c, x - w / 2 + 9, y, 2.4); c.fillStyle = 'rgba(236,226,212,0.9)'; c.fillText(txt, x + 5, y + 0.5);
+    c.restore();
+  }
+  /* a guest that switches away gets no frames, so its last input (walking, shooting) stayed on at the host: let go first */
+  document.addEventListener('visibilitychange', () => safe(() => {
+    if (!document.hidden || !NET.live || S.role !== 'guest' || !S.link || !S.link.open) return;
+    const d = trim(sampleLocal()); NET.inLast = d; NET.inSent = performance.now(); S.link.send({ t: 'in', d });
+  }));
   /* the mouse spot (some powerups aim at the cursor) comes from the bundle for remote apples */
   safe(() => {
     const a0 = aimSpot10;

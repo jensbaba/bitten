@@ -20,6 +20,8 @@ const MODE_ICONS = {
 };
 const SETTING_KEYS = { music: 1, shake: 1, vibrate: 1, numbers: 1, info: 1 };
 
+/* v15: hidePanels, back, buildItemCards, openAchs, fillPause, openHow, closeHow and refresh live in 28-v9-screens.js and
+   44-v10-sounds-achs.js; the first versions here were replaced before anything could call them */
 const UI = {
   el: {},
   confirmT: {},
@@ -92,14 +94,6 @@ const UI = {
   },
   show(id) { const e = this.el[id]; e.hidden = false; e.classList.remove('enter'); void e.offsetWidth; e.classList.add('enter'); },
   hide(id) { this.el[id].hidden = true; },
-  hidePanels() { for (const id of ['menu', 'how', 'chars', 'achs', 'pause', 'over', 'win', 'play', 'settings']) this.el[id].hidden = true; },
-  back() {
-    if (!this.el.how.hidden) this.closeHow();
-    else if (!this.el.chars.hidden) this.closeChars();
-    else if (!this.el.achs.hidden) this.closeAchs();
-    else if (!this.el.settings.hidden) this.closeSettings();
-    else if (!this.el.play.hidden) this.closePlay();
-  },
 
   /* ---- mode select */
   buildModes() {
@@ -192,74 +186,11 @@ const UI = {
   },
   closeSettings() { this.hide('settings'); this.show(this.setFrom); if (this.setFrom === 'menu') this.el.btnSet.focus({ preventScroll: true }); else this.fillPause(); },
 
-  buildItemCards() {
-    const box = this.el.itemCards; box.innerHTML = '';
-    const ids = ITEM_IDS.filter((id) => !ITEMS[id].rare).concat(ITEM_IDS.filter((id) => ITEMS[id].rare));
-    for (const id of ids) {
-      const it = ITEMS[id], f = document.createElement('figure');
-      if (it.rare) f.className = 'rare';
-      f.innerHTML = `<canvas data-item="${id}"></canvas><figcaption><b></b>${it.rare ? '<span class="tagr">Legendary</span>' : ''}<span class="d"></span></figcaption>`;
-      f.querySelector('b').textContent = it.name; f.querySelector('.d').textContent = it.desc;
-      box.appendChild(f);
-    }
-    // curses and downgrades get their own little lists
-    for (const [boxId, ids, src, cls, tag] of [['curseCards', CURSE_IDS, CURSES, 'curse', 'Curse'], ['downCards', DOWN_IDS, DOWNS, 'down', 'Downgrade']]) {
-      const b2 = this.el[boxId]; if (!b2) continue;
-      b2.innerHTML = '';
-      for (const id of ids) {
-        const it = src[id], f = document.createElement('figure');
-        f.className = cls;
-        f.innerHTML = `<canvas data-item="${id}"></canvas><figcaption><b></b><span class="tag${cls[0]}">${tag}</span><span class="d"></span></figcaption>`;
-        f.querySelector('b').textContent = it.name; f.querySelector('.d').textContent = it.desc;
-        b2.appendChild(f);
-      }
-    }
-  },
   medal(done) {
     const c = done ? '#e3a54a' : '#4a3f38', r = done ? '#c3243a' : '#2e2622';
     return `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M13 2h6l3 12h-6zM27 2h-6l-3 12h6z" fill="${r}"/><circle cx="20" cy="25" r="12" fill="${done ? '#2a1a0c' : '#1a1412'}" stroke="${c}" stroke-width="2.5"/><path d="M20 18l2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="${c}"/></svg>`;
   },
   unlockName(u) { return u === 'nightmare' ? 'Nightmare difficulty' : CHARS[u] ? CHARS[u].name : u; },
-  openAchs(keep) {
-    if (!keep) { this.hide('menu'); this.show('achs'); this.el.achs.scrollTop = 0; }
-    const S = Save.data.stats;
-    this.el.lstats.innerHTML = STAT_DEFS.map(([k, label]) => `<div><dt>${label}</dt><dd>${k === 'time' ? fmtTime(S.time) : Math.floor(Meta.value(k))}</dd></div>`).join('');
-    this.el.achCount.textContent = `${Meta.done()} of ${ACHS.length} done`;
-    this.el.alist.innerHTML = '';
-    const order = ACHS.slice().sort((a, b) => (Save.data.ach[b.id] ? 1 : 0) - (Save.data.ach[a.id] ? 1 : 0));
-    for (const a of order) {
-      const done = !!Save.data.ach[a.id], v = Meta.progress(a);
-      const d = document.createElement('div');
-      d.className = 'acard' + (done ? ' done' : '');
-      d.innerHTML = `${this.medal(done)}<div><p class="an"></p><p class="ad"></p><div class="ab"><i><b style="width:${Math.round((v / a.goal) * 100)}%"></b></i><span>${Math.floor(v)}/${a.goal}</span></div><p class="ar"></p></div>`;
-      d.querySelector('.an').textContent = a.name; d.querySelector('.ad').textContent = a.desc;
-      const rw = [];
-      if (a.unlocks) rw.push(`${done ? 'Unlocked' : 'Unlocks'} ${this.unlockName(a.unlocks)}`);
-      if (a.reward) rw.push(`Reward: ${ITEMS[a.reward].name}${ITEMS[a.reward].rare ? ' (legendary)' : ''}`);
-      d.querySelector('.ar').textContent = rw.join('  ·  ');
-      this.el.alist.appendChild(d);
-    }
-    const box = this.el.coll; box.innerHTML = '';
-    const found = Save.data.found;
-    this.el.collHead.textContent = `Powerups found  ${Object.keys(found).filter((k) => ITEMS[k]).length} of ${ITEM_IDS.length}`;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    for (const id of ITEM_IDS) {
-      const cv = document.createElement('canvas'); cv.width = Math.round(44 * dpr); cv.height = Math.round(44 * dpr);
-      if (ITEMS[id].rare) cv.className = 'rare';
-      cv.title = found[id] ? `${ITEMS[id].name}: ${ITEMS[id].desc}` : 'Not found yet';
-      box.appendChild(cv);
-      const off = document.createElement('canvas'); off.width = cv.width; off.height = cv.height;
-      const oc = off.getContext('2d'); oc.setTransform(dpr, 0, 0, dpr, 22 * dpr, 22 * dpr);
-      drawItemIcon(oc, id, 30, 1);
-      if (!found[id]) {
-        oc.setTransform(1, 0, 0, 1, 0, 0); oc.globalCompositeOperation = 'source-atop'; oc.fillStyle = '#16100d'; oc.fillRect(0, 0, off.width, off.height);
-        oc.globalCompositeOperation = 'source-over'; oc.fillStyle = 'rgba(236,226,212,0.35)'; oc.font = `700 ${Math.round(16 * dpr)}px "Barlow Condensed", sans-serif`;
-        oc.textAlign = 'center'; oc.textBaseline = 'middle'; oc.fillText('?', off.width / 2, off.height / 2);
-      }
-      cv.getContext('2d').drawImage(off, 0, 0);
-    }
-    if (!keep) setTimeout(() => this.el.btnAchBack.focus({ preventScroll: true }), 50);
-  },
   saveMsg(t) { this.el.saveMsg.textContent = t; },
   async downloadSave() {
     const txt = Save.exportText(), name = `bitten-save-${new Date().toISOString().slice(0, 10)}.json`;
@@ -373,68 +304,7 @@ const UI = {
     if (this.charsFrom === 'play') { this.paintPlay(); this.el.btnPlayChar.focus({ preventScroll: true }); }
     else this.el.btnChar.focus({ preventScroll: true });
   },
-  fillPause() {
-    const P = G.player; if (!P) return;
-    const st = playerStats(P).map(([k, v, f]) => `<div><dt>${k}</dt><dd>${f(v)}</dd></div>`);
-    if (G.run) st.push(`<div><dt>COINS</dt><dd>${G.run.coins}</dd></div>`);
-    { const ep = enemyPowerPct(P); st.push(`<div><dt>FOES</dt><dd>+${ep.toFixed(ep % 1 ? 1 : 0)}%</dd></div>`); }
-    this.el.pauseStats.innerHTML = st.join('');
-    const nu = Meta.nextUnlock(), pn = this.el.pauseNext;
-    pn.hidden = !nu;
-    if (nu) { pn.innerHTML = 'Next unlock: <b></b>. <span></span>'; pn.querySelector('b').textContent = CHARS[nu.id].name; pn.querySelector('span').textContent = `${nu.a.desc.replace(/\.$/, '')} (${Math.floor(Meta.progress(nu.a))}/${nu.a.goal})`; }
-    const box = this.el.pauseItems; box.innerHTML = '';
-    const all = P.items.concat(P.curses, P.downs);
-    if (!all.length) { box.innerHTML = '<span class="none">No powerups yet. Break things.</span>'; return; }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    for (const id of all) {
-      const X = thingInfo(id);
-      const f = document.createElement('figure');
-      f.innerHTML = '<canvas></canvas><figcaption></figcaption>';
-      f.querySelector('figcaption').textContent = X.name;
-      if (X.rare) f.querySelector('canvas').style.cssText = 'background:rgba(255,170,60,.16);box-shadow:inset 0 0 0 1px rgba(255,180,70,.7)';
-      else if (X.curse) f.querySelector('canvas').style.cssText = 'background:rgba(176,90,255,.16);box-shadow:inset 0 0 0 1px rgba(196,138,240,.75)';
-      else if (X.down) f.querySelector('canvas').style.cssText = 'background:rgba(30,20,30,.6);box-shadow:inset 0 0 0 1px rgba(232,58,80,.55)';
-      f.title = `${X.curse ? 'Curse. ' : X.down ? 'Downgrade. ' : ''}${X.desc}`;
-      box.appendChild(f);
-      const cv = f.querySelector('canvas'); const S = cv.clientWidth || 34;
-      cv.width = Math.round(S * dpr); cv.height = Math.round(S * dpr);
-      const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, S / 2 * dpr, S / 2 * dpr);
-      drawItemIcon(c, id, S * 0.74, 1);
-    }
-  },
   hideOverlays() { this.hideCard(); clearTimeout(this._banT); this.el.banner.classList.remove('show'); clearTimeout(this._chatT); if (this.el.chat) this.el.chat.classList.remove('show'); },
-  openHow(from) {
-    this.howFrom = from;
-    this.hide(from); this.show('how');
-    this.el.how.scrollTop = 0;
-    requestAnimationFrame(() => paintBestiary());
-    const b = this.el.btnHowBack; setTimeout(() => b.focus({ preventScroll: true }), 50);
-  },
-  closeHow() { this.hide('how'); this.show(this.howFrom); if (this.howFrom === 'menu') this.el.btnHow.focus({ preventScroll: true }); },
-  refresh() {
-    const U = Save.data.unlocks;
-    if (Save.data.char !== 'apple' && !U[Save.data.char]) Save.data.char = 'apple';
-    if (!MODES[Save.data.mode]) Save.data.mode = 'arcade';
-    if (!DIFFS[Save.data.diff]) Save.data.diff = 'normal';
-    this.el.charNow.textContent = CHARS[Save.data.char].name;
-    this.el.btnChar.classList.toggle('new', CHAR_IDS.some((id) => id !== 'apple' && U[id] && !Save.data.seen[id]));
-    paintChar(this.el.charFace, Save.data.char, false, { face: true });
-    const mode = Save.data.mode, dname = mode === 'daily' ? 'Normal' : DIFFS[Save.data.diff === 'nightmare' && !U.nightmare ? 'hard' : Save.data.diff].name;
-    this.el.playNow.textContent = `${MODES[mode].name}, ${dname}`;
-    this.el.achNow.textContent = `${Meta.done()} of ${ACHS.length} done`;
-    this.el.setNow.textContent = `Sound ${Save.data.sound ? 'on' : 'off'}${COARSE ? `, aim assist ${Save.data.assist ? 'on' : 'off'}` : ''}`;
-    this.el.appelNote.textContent = U.appel ? 'Faster feet and bigger seeds, one apple less. Unlocked.' : 'Faster feet and bigger seeds, one apple less. Beat the Grub Mother to unlock him.';
-    this.el.krulNote.textContent = U.krul ? 'Eats rocks and eggs to grow his seeds. Unlocked.' : `Eats rocks and eggs to grow his seeds. Heal 20 times to unlock (${Math.min(20, Meta.value('heals'))}/20).`;
-    this.el.rotNote.textContent = U.rot ? 'Slow and tough. Poison seeds and a worm inside. Unlocked.' : 'Slow and tough. Poison seeds and a worm inside. Kill a Rot Eater to unlock.';
-    this.el.mikaNote.textContent = U.mika ? 'One face, always. Every bite freezes the room. Unlocked.' : 'One face, always. Every bite freezes the room. Beat The Coalition to unlock.';
-    const b = Save.data.best;
-    const parts = [];
-    if (b.level > 0) parts.push(`Deepest floor ${b.level}`);
-    if (b.endless > 0) parts.push(`Endless floor ${b.endless}`);
-    if (b.kills > 0) parts.push(`Most snakes ${b.kills}`);
-    if (b.wins > 0) parts.push(b.wins === 1 ? 'Escaped once' : `Escaped ${b.wins} times`);
-    this.el.best.textContent = parts.map((x) => x.replace(/ /g, '\u00a0')).join('  ·  ');
-  },
   card(k, t, s, cls, dur = 2.6) {
     const el = this.el.card;
     el.className = 'card' + (cls ? ' ' + cls : '');
@@ -480,6 +350,8 @@ const UI = {
     else { ch.style.left = '50%'; ch.style.top = Math.round(View.oy + VIEW_H * View.s - 70) + 'px'; ch.style.maxWidth = 'min(80%, 380px)'; ch.classList.remove('side'); }
   },
 };
+
+for (const k of ['card', 'banner', 'chat', 'toast', 'nextToast', 'confirm', 'show']) { const f = UI[k]; UI[k] = function () { return NET14.live ? f.apply(this, arguments) : TIME15.real(() => f.apply(this, arguments)); }; }
 
 function darkTarget(room, L) {
   const d9 = darkTarget9(room, L);

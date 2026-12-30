@@ -1,4 +1,4 @@
-# Bitten v14.10: handoff notes
+# Bitten v15.0: handoff notes
 
 Work follows the phase order of the v14 prompt. Item codes are used in commits and comments.
 
@@ -330,3 +330,44 @@ All in section 14 at the end of src/74 (it wraps internal functions, so it lives
 * Auto aim (76) skips snakes under 40% visible (fade or cloak). Touch auto fire (setting, off): keeps shooting along the last aim
   while snakes are in the room; a quick tap on the aim side dashes.
 * The sim features change the seeded bot numbers: test/ref.json was rewritten after them.
+
+## v15.0: wild pack, smoother screen, steadier online
+
+### Wild pack (src/95-v15-wild.js, 96-v15-wild-rules.js, 97-v15-wild-art.js; hook `B.WILD15`)
+* 60 powerups (ids end in `_w`, plus `cart15`), one table row each: name, text, short text, clash tags, options. A powerup is a check
+  `has(P, 'mug')`, no flag on the apple. Timers and counters are flat numbers (`t_mug`, `n_mug`) so online repairs copy them.
+  Things in the room (mug, cart, tornado, landmine) are entries in `room.fx15`, one small engine moves them, hits with them and ends them.
+* 12 curses, 8 downgrades (ids end in `15`), 8 wild rooms (`MOD_NAMES`, so Admin and the Map Maker have them), 7 daily twists, 6 achievements,
+  5 contracts and 3 small prints (61), 10 pumps, 8 cuts and 6 rulings (78).
+* 10 run rules in Custom Run and the Game Maker (group Wild): wild rooms, extra snakes, snake size, spit speed, seed size, shop prices, start
+  powerups, start curses, powerup after a fight, wild powerups off or only. `WILD15.rule(key)` reads them; daily twists set the same keys.
+* Wild rooms: floor 2 and up, 13% of plain fight rooms, own mulberry32. Not in story, chaos keeps its own list, maps only where placed.
+* The pictures are the lazy chunk `wildart`: an icon is a string of shapes. It loads at the first run or when a card needs it.
+* Not extended: gym stations, the slot machine, new snakes, bosses and floors.
+
+### Fixed
+* Timers started by the game counted on the browser clock. Pause within that moment and the powerup, downgrade or drop was lost. `TIME15`
+  (01-core.js) counts game time and waits in pause, sell and contract. Cards, banners and saving keep the browser clock (`TIME15.real`).
+* `Save.applyData` only kept switches: Render quality, short descriptions and coop names were gone after a reload.
+* The curse id `suiker` existed twice: Suikerverslaving could never appear and Suikerspiegel came up twice as often. Now `suikerspiegel`.
+* Sounds drew from the gameplay random stream when sound was on: the same daily run differed between a loud and a muted player.
+* The seed type row covered the floor name (bottom left).
+
+### Screen
+* Darkness buffer at a quarter of the pixels, HUD icons from sprites (about 20 refreshes a second), one grain pattern, hook chains built once,
+  flat arrays in the death replay, the same short sound at most once per 35 ms, powerup cards built once at the start instead of 15 times.
+* Smooth shake (no new random spot per frame), boss bar slides with a draining stripe, hearts pop, powerups and texts pop in, soft room fades.
+* Settings, Screen: Shake strength, Particles, Bright flashes.
+
+### Online (PROTO bitten-net-15.0-1)
+* Drawing between ticks: `snap()` before a tick, `between()` around render, every number is put back exactly.
+* Guest clock follows the arrival beat (`arrived`, `NET.buf` 1 to 6 ticks). Bundles that come too early wait in `NET.early`; a resend is only
+  asked when the gap stays for 60 ms.
+* HUD size, boss volume, fps counter, damage numbers and auto fire are no longer copied from the host. A guest that hides its tab lets go of
+  the stick first. Ping and stalls show at the top of the screen.
+
+### Build and tests
+* build.mjs minifies plain style sheets inside template strings. Core is 2038 of 2048 KB: about 10 KB left, next feature into a chunk.
+* New: `test/wild15.js [shotdir]` (every piece in a real fight, rules, twists, contracts, engine fixes), `test/net.js --bot --wild` (all new rules turned up, lockstep), `test/netsmooth.js [secs] [jitter ms]
+  [root] [--mix] [--144]` (share of uneven frames a guest sees; 144 Hz before 95%, now under 1%).
+* Seeded runs changed (bigger pool): `test/ref.json` was rewritten. 36 runs per build: kills 48 before, 53 now.

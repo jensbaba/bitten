@@ -28,7 +28,7 @@
     brussel: { curse: true, name: 'Brusselse Regels', desc: 'Seeds hit 35% harder and are 10% bigger. You cannot shoot faster than once every 0.3 seconds. There is a form for that.', mod: { dmg: 1.35, size: 1.1 }, flag: 'eu33' },
     handelsoorlog: { curse: true, name: 'Handelsoorlog', desc: 'Seeds hit 30% harder. Shops, pumps and haircuts cost 30% more. Tariffs on everything, mostly on you.', mod: { dmg: 1.3 }, flag: 'trade33' },
     madeinchina: { curse: true, name: 'Made In China', desc: 'Shops cost 40% less. Every powerup you buy has a 1 in 4 chance to come with a downgrade. Cheap, until it is not.', flag: 'china33' },
-    suiker: { curse: true, name: 'Suikerspiegel', desc: 'You shoot 22% faster. Every 20 seconds in a fight you crash for 2.5 seconds: slower feet, slower shots. Gummy worms for breakfast.', mod: { rate: 0.78 }, flag: 'sugar33' },
+    suikerspiegel: { curse: true, name: 'Suikerspiegel', desc: 'You shoot 22% faster. Every 20 seconds in a fight you crash for 2.5 seconds: slower feet, slower shots. Gummy worms for breakfast.', mod: { rate: 0.78 }, flag: 'sugar33' },
     droom: { curse: true, name: 'American Dream', desc: 'Snakes drop 80% more coins. Every bite costs 4 coins on top. Cannot pay, get a downgrade. The bill always comes.', flag: 'dream33' },
   };
   for (const id in NEW_CURSES) { CURSES[id] = NEW_CURSES[id]; CURSE_IDS.push(id); }
@@ -371,7 +371,7 @@
       c.fillStyle = '#f2ecd8'; c.fillRect(-R * 0.45, -R * 0.15, R * 0.9, R * 0.32);
       c.fillStyle = '#2a2a30'; c.font = `800 ${Math.round(R * 0.17)}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MADE IN CHINA', 0, R * 0.01);
       c.strokeStyle = '#7a5520'; c.lineWidth = R * 0.05; c.beginPath(); c.moveTo(R * 0.15, -R * 0.45); c.lineTo(-R * 0.1, -R * 0.2); c.lineTo(R * 0.05, -R * 0.15); c.stroke();
-    } else if (id === 'suiker') {
+    } else if (id === 'suikerspiegel') {
       gummyWorm(c, R * 0.9, t, '#ff3a7a', '#ffc21a', 0, -R * 0.15, 1);
       c.strokeStyle = '#ff9ad0'; c.lineWidth = R * 0.08; c.beginPath(); c.moveTo(-R * 0.6, R * 0.55); c.lineTo(-R * 0.2, R * 0.3); c.lineTo(R * 0.1, R * 0.5); c.lineTo(R * 0.6, R * 0.85); c.stroke();
     } else if (id === 'droom') {
@@ -427,7 +427,7 @@
       revolver: 'Every 6th shot is a piercing heavy round.', importheffing: 'Snakes start shorter, shops cost more.', rijstwafel: 'Every 5th shot is a wide piercing waffle.',
       sterren: 'Every 12 kills, a ring of seeds.',
     });
-    if (L.curses) Object.assign(L.curses, { brussel: 'Harder seeds, capped fire rate.', handelsoorlog: 'Harder seeds, everything costs more.', madeinchina: 'Cheap shops, buys can bring rot.', suiker: 'Faster shots, sugar crashes.', droom: 'More coins, bites cost coins.' });
+    if (L.curses) Object.assign(L.curses, { brussel: 'Harder seeds, capped fire rate.', handelsoorlog: 'Harder seeds, everything costs more.', madeinchina: 'Cheap shops, buys can bring rot.', suikerspiegel: 'Faster shots, sugar crashes.', droom: 'More coins, bites cost coins.' });
     if (L.downs) Object.assign(L.downs, { stekker: 'Slower shots, less light.', droogwafel: 'Softer seeds, more knockback.', jetlag: 'Slow start in every fight.', gaatje: 'Slower seeds, shaky aim.', plakvingers: 'A bit slower at everything.' });
     if (L.pumps) Object.assign(L.pumps, { unleaded: 'Faster feet, softer seeds.', e10: 'Faster shots, less range.', zonolie: 'Faster seeds, more light, slower shots.', importbenzine: 'Harder seeds, faster feet, expensive.' });
     V.install(NEW, L.items); V.install(NEW_CURSES, L.curses || {}); V.install(NEW_DOWNS, L.downs || {}); V.install(NEW_PUMPS, L.pumps || {});

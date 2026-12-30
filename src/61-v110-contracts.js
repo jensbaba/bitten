@@ -118,6 +118,29 @@
       tick(C, dt, P) { if (P.dashT > 0) fail(C, 'You dashed.'); },
       bite(C) { if (C.bites > C.p.A) fail(C, 'Bitten.'); },
       hud(C) { return C.p.A > 8 ? { s: 'On foot. No dashing', f: 1 } : { s: `On foot. Bites ${C.bites} / ${C.p.A}`, f: 1 - C.bites / (C.p.A + 1), w: C.bites >= C.p.A }; } },
+    /* v15 */
+    { id: 'hoekje', name: 'Muurvrees', k: 1.05,
+      make(t) { const D = [0.9, 1.3, 1.7][t - 1]; return { D, text: `Clear this room. Never get within ${D} tiles of a wall.` }; },
+      tick(C, dt, P) { const m = Math.min(P.x, P.y, RW - P.x, RH - P.y) - P.r; C.wall = m; if (C.t < 2) return; if (m < C.p.D * T) { C.close += dt; if (C.close > 0.35) fail(C, 'Touched the wall. Almost.'); } else C.close = 0; },
+      hud(C) { const m = C.wall == null ? 1e9 : C.wall, lim = C.p.D * T; return C.t < 2 ? { s: `Away from the wall ${fmt(2 - C.t)}`, f: 1 - C.t / 2, w: true } : { s: 'Stay off the walls', f: Math.max(0, Math.min(1, (m - lim) / 60)), w: m < lim * 1.3 }; } },
+    { id: 'eenrichting', name: 'Eenrichtingsverkeer', k: 1.15,
+      make(t) { const S = [1.6, 1, 0.5][t - 1]; return { S, text: `Clear this room. Walk to the left for more than ${S} seconds in total and the deal is off.` }; },
+      tick(C, dt, P) { if (P.vx < -45 && !(P.dashT > 0)) { C.close += dt; if (C.close > C.p.S) fail(C, 'Wrong way.'); } },
+      hud(C) { return { s: `Left: ${C.close.toFixed(1)} / ${C.p.S} s`, f: 1 - C.close / C.p.S, w: C.close > C.p.S * 0.6 }; } },
+    { id: 'ratelen', name: 'Trigger Happy', k: 1,
+      make(t) { const S = [2.4, 1.6, 1.1][t - 1]; return { S, text: `Clear this room. Never stop shooting for longer than ${S} seconds.` }; },
+      shot(C) { C.idle = 0; },
+      tick(C, dt, P, room) { if (C.t < 1 || !live(room).length || !live(room).some((s) => s.state === 'active' && !s.burrowed)) return; C.idle += dt; if (C.idle > C.p.S) fail(C, 'It went quiet.'); },
+      hud(C) { return { s: 'Keep shooting', f: Math.max(0, 1 - C.idle / C.p.S), w: C.idle > C.p.S * 0.55 }; } },
+    { id: 'marathon', name: 'Marathon', k: 0.95,
+      make(t) { const N = [30, 55, 85][t - 1]; return { N, text: `Walk ${N} tiles before the last snake dies.` }; },
+      tick(C, dt, P) { const d = Math.hypot(P.x - C.lx, P.y - C.ly); C.lx = P.x; C.ly = P.y; if (d < 40) C.out += d / T; },
+      clear(C) { return C.out >= C.p.N ? true : 'Not enough steps.'; },
+      hud(C) { return { s: `Tiles ${Math.floor(C.out)} / ${C.p.N}`, f: Math.min(1, C.out / C.p.N), ok: C.out >= C.p.N }; } },
+    { id: 'apk', name: 'APK-keuring', k: 0.95,
+      make(t) { const X = [40, 60, 80][t - 1]; return { X, text: `End this fight with at least ${X}% of your health.` }; },
+      clear(C) { const P = G.player; return P.hp / P.maxHp * 100 >= C.p.X ? true : 'Failed the inspection.'; },
+      hud(C) { const P = G.player, v = Math.round(P.hp / P.maxHp * 100); return { s: `Health ${v}% / ${C.p.X}%`, f: v / 100, w: v < C.p.X, mark: C.p.X / 100 }; } },
     { id: 'voorschot', name: 'Voorschot', k: 1, loan: true,
       make(t) { const A = [2, 1, 0][t - 1]; return { A, text: A ? `Take the money now. Clear this room with ${pl(A, 'bite')} at most, or pay it back twice.` : 'Take the money now. Clear this room without a bite, or pay it back twice.' }; },
       bite(C) { if (C.bites > C.p.A) fail(C, 'Bitten.'); },
@@ -136,6 +159,9 @@
     { id: 'proef', text: 'Trial period. No stake. Half the pay.', stake: 0, pay: 0.5, noLoan: true },
     { id: 'bonus', text: 'Performance bonus. No bites at all pays 5 more.' },
     { id: 'pakket', text: 'Benefits package. A whole apple on top. Pay drops 20%.', pay: 0.8 },
+    { id: 'inflatie', text: 'Inflation. The stake goes up half, the pay goes up 60%.', stake: 1.5, pay: 1.6, noLoan: true },
+    { id: 'vriend', text: 'Friends and family. Half the stake, a bit less pay.', stake: 0.5, pay: 0.85, noLoan: true },
+    { id: 'spaar', text: 'Loyalty card. A little more pay for no reason at all.', pay: 1.15 },
     { id: 'notaris', text: 'Notarised. Counts double for your reputation, both ways.' },
   ];
   const QUOTES = [
@@ -525,12 +551,18 @@
     kruipen: { ic: 'snail', kind: 'cuts', d: -0.5, key: (p) => `-${p.X}%`, brk: 'Nothing. Just dying in there.' },
     overuren: { ic: 'plus', kind: 'cuts', d: 0, key: (p) => `+${p.N}`, brk: 'Nothing. Just dying in there.' },
     voetganger: { ic: 'boot', kind: 'clean', d: 0, key: (p) => (p.A > 8 ? 'no dash' : `${p.A} bite`), brk: (p) => (p.A > 8 ? 'One dash.' : `One dash, or bite number ${p.A + 1}.`) },
+    hoekje: { ic: 'gap', kind: 'place', d: 0.5, key: (p) => `${p.D} t`, brk: 'A third of a second at the wall.' },
+    eenrichting: { ic: 'move', kind: 'place', d: 1, key: (p) => `${p.S} s`, brk: 'Too much walking to the left.' },
+    ratelen: { ic: 'seed', kind: 'tempo', d: 0, key: (p) => `${p.S} s`, brk: (p) => `${p.S} s without a shot.` },
+    marathon: { ic: 'boot', kind: 'place', d: 0, key: (p) => `${p.N} t`, brk: 'Room clears before you walked it all.' },
+    apk: { ic: 'tooth', kind: 'clean', d: 0, key: (p) => `${p.X}%`, brk: (p) => `Under ${p.X}% health when the room clears.` },
     voorschot: { ic: 'loan', kind: 'loan', d: 0, key: (p) => (p.A ? `${p.A} max` : 'zero'), brk: (p) => (p.A ? `Bite number ${p.A + 1}.` : 'The first bite.') },
   };
   const FTAG = {
     btw: ['BTW 21%', '#6a5a2a', 0], dubbel: ['Dubbel of niks', '#9a2a20', 0.6], garantie: ['Garantie', '#2a6e4c', -0.5], boete: ['Boeteclausule', '#9a2a20', 0.5],
     haast: ['Spoedtoeslag', '#a8402a', 0.8], geheim: ['Vertrouwelijk', '#3a3a5a', 0.4], proef: ['Proeftijd', '#2a6284', -0.6], bonus: ['Prestatiebonus', '#7e5a08', 0],
     pakket: ['Pakket', '#8a1e2c', 0], notaris: ['Notarieel', '#3a3a5a', 0.3],
+    inflatie: ['Inflatie', '#9a2a20', 0.3], vriend: ['Vriendenprijs', '#2a6e4c', -0.3], spaar: ['Spaarkaart', '#7e5a08', 0],
   };
   const RISK = ['', 'Easy', 'Fair', 'Tight', 'Hard', 'Brutal'], RISKC = ['', '#2e6a22', '#5a6a22', '#9a6a10', '#a8402a', '#9a1a20'];
   function riskOf(o) {
@@ -785,7 +817,7 @@
     const li = (t) => { const e = document.createElement('li'); e.textContent = t; ul.appendChild(e); };
     li('Before some fights De Makelaar offers three contracts: Brons, Zilver and Goud. Sign one or none. The fight waits.');
     li('You pay the stake when you sign. Keep the terms until the room is clear and you get paid. Zilver adds half an apple, Goud a powerup (one per floor).');
-    li(`There are ${CL.length} kinds of terms: a time limit, no bites, few shots, good aim, stay in the circle, keep your distance, keep moving, kill in order, keep the kills coming, kill up close, start fast, hold fire, weak seeds, slow feet, extra snakes, no dashing, and a loan.`);
+    li(`There are ${CL.length} kinds of terms: a time limit, no bites, few shots, good aim, stay in the circle, keep your distance, keep moving, kill in order, keep the kills coming, kill up close, start fast, hold fire, weak seeds, slow feet, extra snakes, no dashing, away from the walls, one way traffic, never stop shooting, a marathon, a health check, and a loan.`);
     li(`Small print changes the deal: VAT, double or nothing, a guarantee, a penalty, a rush job, a secret counter, a trial, a bonus, an extra apple, a notary. ${FINE.length} kinds.`);
     li('Kept contracts build your reputation, up to five. Every point pays 10% more. A broken one costs two.');
     li('A loan pays now. Break it and you pay back twice. Cannot pay? It becomes a debt.');

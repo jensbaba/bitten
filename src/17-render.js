@@ -33,7 +33,7 @@ const View = {
       this.ox = (W - VIEW_W * s) / 2; this.oy = (H - VIEW_H * s) / 2;
     }
     this.s = s;
-    this.darkK = Math.min(s * dpr, 1.6);
+    this.darkK = Math.min(s * dpr, 0.8);   /* v15: soft light holes only, a quarter of the pixels looks the same */
     this.dark.width = Math.max(1, Math.ceil(VIEW_W * this.darkK)); this.dark.height = Math.max(1, Math.ceil(VIEW_H * this.darkK));
     const k = s * dpr;
     if (k !== this.heartsK) { this.buildHearts(); this.heartsK = k; }
@@ -55,6 +55,31 @@ const View = {
 };
 
 /* ------------------------------------------------------------------ main render */
+/* v15: small screen only helpers. Nothing here touches the simulation. */
+const shakeK15 = () => { const v = +(Save.data.settings && Save.data.settings.shakeK15); return v > 0 && v <= 2 ? v : 1; };
+const flashK15 = () => { const v = Save.data.settings && Save.data.settings.flash15; return v === 0 || v === 0.35 ? v : 1; };
+const outBack15 = (u) => { u = clamp(u, 0, 1) - 1; return 1 + 2.4 * u * u * u + 1.4 * u * u; };
+const HUDFX15 = { t: 0, dt: 0, key: null, f: 0, trail: 0, hold: 0, hp: null, pop: [] };
+function hudClock15() { const n = performance.now() / 1000; HUDFX15.dt = clamp(n - HUDFX15.t, 0, 0.1); HUDFX15.t = n; }
+/* the boss bar slides to its new value and leaves a pale stripe that drains after a moment */
+function bossEase15(bb) {
+  const H = HUDFX15, k = G.boss || G.bossGroup;
+  if (H.key !== k) { H.key = k; H.f = bb.f; H.trail = bb.f; H.hold = 0; }
+  if (bb.f < H.f - 1e-4) H.hold = 0.35;
+  H.f += (bb.f - H.f) * Math.min(1, H.dt * 16);
+  if (H.trail < H.f) H.trail = H.f;
+  else if (H.hold > 0) H.hold -= H.dt; else H.trail = Math.max(H.f, H.trail - H.dt * 0.45);
+  return H;
+}
+/* hearts that change size for a moment when they fill or empty */
+function heartPop15(P, i, v) {
+  const H = HUDFX15;
+  if (H.hp !== P) { H.hp = P; H.pop = []; }
+  const q = H.pop[i] || (H.pop[i] = { v, t: -9 });
+  if (q.v !== v) { q.up = v > q.v; q.v = v; q.t = H.t; }
+  const u = (H.t - q.t) / 0.4;
+  return u >= 1 || REDUCED ? 1 : 1 + (q.up ? 0.4 : -0.35) * (1 - u) * Math.cos(u * 9);
+}
 function render(dt) {
   const c = View.ctx;
   c.setTransform(View.dpr, 0, 0, View.dpr, 0, 0);
@@ -69,8 +94,8 @@ function render(dt) {
   renderHUD(c, L);
   renderInfoCard(c, dt);
   renderSticks(c);
-  if (G.fade > 0) { c.fillStyle = `rgba(0,0,0,${G.fade})`; c.fillRect(0, 0, View.W, View.H); }
-  if (G.whiteout > 0) { c.fillStyle = `rgba(255,244,220,${G.whiteout})`; c.fillRect(0, 0, View.W, View.H); }
+  if (G.fade > 0) { c.fillStyle = `rgba(0,0,0,${smooth(G.fade).toFixed(3)})`; c.fillRect(0, 0, View.W, View.H); }
+  if (G.whiteout > 0) { c.fillStyle = `rgba(255,244,220,${G.player && G.player.escaping > 0 ? G.whiteout : G.whiteout * flashK15()})`; c.fillRect(0, 0, View.W, View.H); }
 }
 
 function renderRoom(c, L) {
@@ -79,7 +104,11 @@ function renderRoom(c, L) {
   const ck = Math.min(k, 3);
   if (room.dirty || room.cacheK !== ck || !room.cache) buildRoomCache(room, L, ck);
   let sx = 0, sy = 0;
-  if (G.shake > 0.2 && !REDUCED && Save.data.settings.shake !== false) { sx = (Math.random() * 2 - 1) * G.shake * 0.6; sy = (Math.random() * 2 - 1) * G.shake * 0.6; }
+  if (G.shake > 0.2 && !REDUCED && Save.data.settings.shake !== false) {
+    /* v15: a smooth rattle (two sines per axis) instead of a new random spot every frame: the same feel at 60 and 144 Hz */
+    const n = performance.now() / 1000, a = G.shake * 0.42 * shakeK15();
+    sx = (Math.sin(n * 83) + Math.sin(n * 131 + 1.7)) * a; sy = (Math.sin(n * 97 + 0.6) + Math.sin(n * 149 + 2.9)) * a;
+  }
   const ox = View.ox + sx, oy = View.oy + sy;
   c.drawImage(room.cache, ox, oy, VIEW_W * View.s, VIEW_H * View.s);
   const wx = (ox + WALL * View.s) * View.dpr, wy = (oy + WALL * View.s) * View.dpr;
@@ -114,7 +143,9 @@ function renderRoom(c, L) {
     else if (p.kind === 'key' || p.kind === 'cleanse' || p.kind === 'reroll') drawRotPickup(c, p, t, coins);
     else if (DRAWPICK9[p.kind]) DRAWPICK9[p.kind](c, p, t, coins);
     else {
-      drawItemPickup(c, p, t);
+      const pop = p.t < 0.32 && !REDUCED ? outBack15(p.t / 0.32) : 1;                 /* v15: a powerup pops in */
+      if (pop !== 1) { c.save(); c.translate(p.x, p.y); c.scale(Math.max(0.05, pop), Math.max(0.05, pop)); c.translate(-p.x, -p.y); drawItemPickup(c, p, t); c.restore(); }
+      else drawItemPickup(c, p, t);
       if (p.cost) drawPriceLabel(c, p.x, p.y + 22, priceOf(p), coins >= priceOf(p));
       if (p.curseCost) drawCurseLabel(c, p.x, p.y + (p.cost ? 36 : 22));
       if (p.price) {
@@ -203,7 +234,7 @@ function renderRoom(c, L) {
     rg.addColorStop(0, 'rgba(120,0,10,0)'); rg.addColorStop(1, `rgba(120,0,10,${a})`);
     c.fillStyle = rg; c.fillRect(0, 0, View.W, View.H);
   }
-  if (G.hurtFlash > 0) { c.fillStyle = `rgba(160,10,20,${G.hurtFlash * 0.45})`; c.fillRect(0, 0, View.W, View.H); }
+  if (G.hurtFlash > 0) { c.fillStyle = `rgba(160,10,20,${G.hurtFlash * 0.45 * flashK15()})`; c.fillRect(0, 0, View.W, View.H); }
   if (G.freeze > 0) {
     // Mikappols stopped time: everything goes cold and blue
     const a = Math.min(1, G.freeze / 0.3) * 0.22;
@@ -454,7 +485,7 @@ function drawParticles(c, glow) {
         c.beginPath(); c.arc(p.x + Math.sin(t * 6 + p.y) * 1.2, p.y, p.r, 0, TAU); c.stroke(); c.globalAlpha = 1; break;
       case 'ring':
         c.globalAlpha = a; c.strokeStyle = p.col; c.lineWidth = 1.5;
-        c.beginPath(); c.arc(p.x, p.y, p.r + u * 30, 0, TAU); c.stroke(); c.globalAlpha = 1; break;
+        c.beginPath(); c.arc(p.x, p.y, p.r + (1 - (1 - u) * (1 - u)) * 30, 0, TAU); c.stroke(); c.globalAlpha = 1; break;
       case 'text': break;
       case 'wind': {
         c.globalAlpha = a * 0.55; c.strokeStyle = p.col; c.lineWidth = 1.2;
@@ -486,9 +517,9 @@ function drawTexts(c) {
   for (const p of G.particles) {
     if (p.kind !== 'text') continue;
     const u = p.t / p.life, a = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3;
-    const s = (p.r || 1) * (u < 0.12 ? 0.6 + u * 3.3 : 1);
+    const s = (p.r || 1) * (u < 0.16 ? Math.max(0.3, outBack15(u / 0.16)) : 1);
     c.globalAlpha = a;
-    c.font = `700 ${Math.round(10 * s)}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    c.font = `700 ${Math.round(20 * s) / 2}px "Barlow Condensed", "Arial Narrow", sans-serif`;
     c.lineWidth = 3; c.strokeStyle = 'rgba(10,6,6,0.85)'; c.strokeText(p.text, p.x, p.y);
     c.fillStyle = p.col; c.fillText(p.text, p.x, p.y);
   }
@@ -577,6 +608,7 @@ function renderHUD(c, L) {
   const P = G.player, t = G.t, room = G.room;
   if (G.state === 'pause') return;
   c.setTransform(View.dpr, 0, 0, View.dpr, 0, 0);
+  hudClock15();
   const portrait = View.portrait;
   const stats = updateHudStats(P);
   const roomBottom = View.oy + VIEW_H * View.s;
@@ -601,7 +633,8 @@ function renderHUD(c, L) {
     if (!img) continue;
     const row = Math.floor(i / perRow), col = i % perRow;
     const bob = P.hp <= 2 && v > 0 ? Math.sin(t * 8) * 1.2 : 0;
-    c.drawImage(img, x0 + pad + col * 22, y0 + pad + row * 23 + bob, 22, 22);
+    const hs = heartPop15(P, i, v) * 22;
+    c.drawImage(img, x0 + pad + col * 22 + 11 - hs / 2, y0 + pad + row * 23 + bob + 11 - hs / 2, hs, hs);
   }
   let cy = y0 + pad + rows * 23 + 2;
   {
@@ -647,10 +680,11 @@ function renderHUD(c, L) {
     const below = View.H - roomBottom;
     const bh = 12;
     const by = below > 40 ? roomBottom + 10 : roomBottom - WALL * View.s * 0.5 - bh / 2;
-    const f = bb.f;
+    const ez = bossEase15(bb), f = ez.f;
     c.fillStyle = 'rgba(0,0,0,0.75)'; rrect(c, bx - 2, by - 2, bw + 4, bh + 4, 4); c.fill();
     c.fillStyle = '#2a0c10'; rrect(c, bx, by, bw, bh, 3); c.fill();
-    if (f > 0) { c.fillStyle = '#c4243a'; rrect(c, bx, by, bw * f, bh, 3); c.fill(); }
+    if (ez.trail > f + 0.002) { c.fillStyle = '#f2c9a0'; rrect(c, bx, by, bw * ez.trail, bh, 3); c.fill(); }
+    if (f > 0.002) { c.fillStyle = '#c4243a'; rrect(c, bx, by, bw * f, bh, 3); c.fill(); }
     c.fillStyle = 'rgba(255,255,255,0.16)'; c.fillRect(bx + 2, by + 1, Math.max(0, bw * f - 4), 2);
     c.fillStyle = 'rgba(255,240,230,0.92)'; c.font = `700 9px ${HUD_FONT}`;
     c.textAlign = 'center'; c.textBaseline = 'middle';

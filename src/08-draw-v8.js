@@ -760,8 +760,26 @@ function drawThingSlot(c, P, id, ix, iy, sz, t) {
   else { c.fillStyle = 'rgba(236,226,212,0.06)'; rrect(c, ix, iy, sz, sz, 4); c.fill(); }
   c.save(); c.translate(ix + sz / 2, iy + sz / 2);
   if ((id === 'toffee' && !P.shellUp) || (id === 'phoenix' && P.phoenixUsed) || (id === 'dash' && P.dashCd > 0)) c.globalAlpha = 0.35;
-  drawItemIcon(c, id, sz - 3, t);
+  hudIcon15(c, id, sz - 3, t);
   c.restore();
+}
+/* v15: a late run carries 30 to 40 things, and every icon is a small vector drawing. Each one is drawn into a sprite and
+   refreshed about 20 times a second, not all in the same frame; they still move, for a fraction of the work. */
+const ICO15 = new Map();
+function hudIcon15(c, id, S, t) {
+  const px = Math.max(8, Math.ceil(S * 1.5 * View.dpr)), key = id + '|' + px, now = performance.now();
+  let e = ICO15.get(key);
+  if (!e) {
+    if (ICO15.size > 160) ICO15.clear();
+    const cv = document.createElement('canvas'); cv.width = cv.height = px;
+    e = { cv, c: cv.getContext('2d'), at: -1e9, gap: 42 + (ICO15.size * 7) % 23 }; ICO15.set(key, e);
+  }
+  if (now - e.at > e.gap) {
+    e.at = now; const k = px / (S * 1.5), q = e.c;
+    q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, px, px); q.setTransform(k, 0, 0, k, px / 2, px / 2);
+    drawItemIcon(q, id, S, t);
+  }
+  c.drawImage(e.cv, -S * 0.75, -S * 0.75, S * 1.5, S * 1.5);
 }
 
 /* ------------------------------------------------------------------ the info card */
