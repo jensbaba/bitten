@@ -12,6 +12,7 @@ const path = require('path');
     await page.addInitScript(fakeClockInit);
     await page.goto('file://' + path.resolve(ROOT, 'index.html'));
     await page.evaluate((hz) => window.__advance(300, hz), hz);
+    await page.evaluate(() => window.__bitten.CHUNKS14 && window.__bitten.CHUNKS14.loadAll());   // the dialog lives in the Map Maker chunk
     out[hz] = await page.evaluate(async (hz) => {
       const B = window.__bitten, { G, Game, Save, Input } = B;
       Save.data.char = 'apple'; Game.toMenu(); Game.startRun(false, 'arcade');

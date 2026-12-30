@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 const root = path.dirname(new URL(import.meta.url).pathname);
 const require = createRequire(import.meta.url);
 const srcDir = path.join(root, 'src');
-const VERSION = '14.10';
+const VERSION = '15.0';
 const MINIFY = !process.argv.includes('--no-minify');
 const CORE_LIMIT = 2 * 1024 * 1024;
 
@@ -74,8 +74,16 @@ let esb = null;
 if (MINIFY) {
   try { esb = require('esbuild'); } catch (e) { console.error('build.mjs: esbuild is missing. Run `npm install` once (dev dependencies), or build with --no-minify for local debugging.'); process.exit(1); }
 }
+/* v15: style sheets sit in template strings, where a script minifier leaves every space alone. The plain ones (no ${}, no escapes)
+   go through esbuild's css minifier first. */
+const cssIn = (code) => code.replace(/((?:textContent|\bcss|\bCSS) = )`([^`$\\]{400,})`/g, (all, head, css) => {
+  if (!/\{[^}]*:[^}]*\}/.test(css)) return all;
+  const m = esb.transformSync(css, { loader: 'css', minify: true, charset: 'utf8', logLevel: 'silent' }).code.trim();
+  return /[`$\\]/.test(m) ? all : head + '`' + m + '`';
+});
 const out = (code, name) => {
   if (!esb) return code;
+  code = cssIn(code);
   const head = /^\/\*[^\n]*\*\/\n/.exec(code);
   const r = esb.transformSync(code, { minify: true, charset: 'utf8', legalComments: 'none', sourcefile: name });
   return (head && name === 'bitten.js' ? head[0] : '') + r.code;

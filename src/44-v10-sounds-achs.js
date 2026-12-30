@@ -313,6 +313,15 @@ function escHtml10(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&am
 for (const s of ["SWAP", "CRIT", "GOTCHA", "SUPER READY", "MEP", "SUPER", "HELM", "OUT OF THE ZONE", "HIDDEN", "+1", "HYPERCHARGE", "PING", "IN THE ZONE", "HAHA", "HONK", "KUCH", "KUCH KUCH", "MEEUW", "-1", "GARANTIE", "POP", "HIHI", "TADA", "BOO", "BONK", "HONK HONK", "SMASH", "IT GREW", "!", "HATCH", "BLOATED", "SUPER!", "TIK TIK", "KIJK NIET NAAR BENEDEN", "SSST", "STIL NOU", "IK SLAAP", "BAM", "KAMPIOEN", "ROKEN", "IS DODELIJK", "MEGASTORE", "ROOD", "BLAUW", "ARENA", "-1/2", "RUST", "Some of us are trying to SLEEP.", "OKAY. You asked for it.", "SORRY is not ENOUGH.", "SLAM", "STIL!", "AU", "IK SLAAP!", "GA WEG!", "WAAROM?!", "ZACHTJES!", "...fine. Goodnight.", "GONE FOR GOOD", "DEKEN +1", "WEGGEKLIKT", "adsClosed", "TOET", "TULP", "CLINI-CLOWN HQ", "CLINI-CLOWN", "PRIKKELARM", "PARAPLU", "C", "MA", "-50%"]) if (!TEXT_LIT9.popups.includes(s)) TEXT_LIT9.popups.push(s);
 for (const s of ["Part of you", "Reuzenkracht", "You are really angry now. Six seconds.", "Covered by warranty", "That downgrade bounced right off. Once per floor.", "The lair", "Uitverkoop", "Everything must go. Even the cables.", "Hypercharge", "The Champion is glowing purple. Everything faster.", "Gas", "He pulls his mask down. The tunnel fills up.", "Lights out", "The station lamp dies. Only his headlamp is left.", "A secret room", "The Rot Eater", ", ", "A hidden room", "Clini-Clown HQ", "The clowns took over the hospital. They want you to smile.", "TADA", "The clowns left you a present. No strings attached. Probably.", "HAHA", "The joke is on you: half an apple of health, gone for good.", "A quiet moment. Everything is a little lighter.", "Rested", "A quiet moment. That helped.", "Jaude is awake", "Fight her: every bite stays for good. Say sorry: she yells, you lose a bite or two.", "A small boss", "Jaude", "Every bite she gets in stays for good.", "The gas is coming", "It closes in from the walls. Stay in the middle."]) if (!TEXT_LIT9.messages.includes(s)) TEXT_LIT9.messages.push(s);
 /* ------------------------------------------------------------------ loop and boot */
+/* v15: twenty hits in one frame built a hundred audio nodes for one loud click. The same short sound at most once per 35 ms. */
+for (const k of ['hit', 'splat', 'shoot', 'zap', 'spit', 'squelch', 'clank', 'coin', 'chomp', 'breakUrn', 'breakEgg', 'ballBounce', 'snip', 'pop10', 'puff', 'boom']) {
+  const f = Sfx[k]; if (typeof f !== 'function') continue;
+  Sfx[k] = function () {
+    const c = this.ctx; if (!c) return undefined;
+    const n = c.currentTime; if (n - (this.last15[k] || -1) < 0.035) return undefined;
+    this.last15[k] = n; return f.apply(this, arguments);
+  };
+}
 let lastFrame = performance.now();
 /* T3 (v14.0): the only requestAnimationFrame loop. Phases in order: input, game substeps (Game.update, then the
    'step' systems with the same dt), screen updates for the other states, audio, ui, the one-shot Sched.raf
@@ -328,12 +337,13 @@ function frame(now) {
       const steps = Math.max(1, Math.ceil(dt / (1 / 60) - 1e-6));
       const h = dt / steps;
       gameRandOn();                                            /* T8 */
-      try { for (let i = 0; i < steps && G.state === 'play'; i++) { Game.update(h); Sched.run('step', now, h); } }
+      try { TIME15.inside(() => { for (let i = 0; i < steps && G.state === 'play'; i++) { Game.update(h); Sched.run('step', now, h); } }); }
       finally { gameRandOff(); }
     } else if (G.state === 'cutscene') Story.update(dt);
     else if (G.state === 'menu') { MenuScene.step(dt); Sfx.musicTick(); }
     else if (G.state === 'win') Sfx.musicTick();
   } catch (err) { console.error(err); errNote14(err, 'update'); }
+  if (!NET14.live) TIME15.run(dt);                              /* v15: game timers, held while paused */
   Sched.run('audio', now, dt);
   Sched.run('ui', now, dt);
   Sched.flush(now);

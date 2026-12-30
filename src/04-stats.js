@@ -85,7 +85,7 @@ const Meta = {
     if (v > (S[k] || 0)) { S[k] = v; this.check(); this.soon(); }
   },
   mark(map, key) { if (!Save.data[map][key]) { Save.data[map][key] = 1; this.check(); this.soon(); } },
-  soon() { if (!this._t) this._t = setTimeout(() => { this._t = null; Save.store(); }, 1200); },
+  soon() { if (!this._t) this._t = TIME15.set(() => { this._t = null; Save.store(); }, 1200); },
   check() { for (const a of ACHS) if (!Save.data.ach[a.id] && this.value(a.stat) >= a.goal) this.grant(a); },
   grant(a) {
     Save.data.ach[a.id] = Date.now();

@@ -8,9 +8,13 @@
   /* every v14 line goes through the texts file */
   const LINES = ['Debug', 'A red counter in the corner: errors the game caught and kept going. For bug reports.',
     'Render quality', 'Draws the game at a lower resolution. Faster on old phones, softer to look at.',
-    'Downloads do not work in this browser. Try another one.', 'errors caught', 'Full', 'Lower', 'Low', 'On', 'Off'];
+    'Downloads do not work in this browser. Try another one.', 'errors caught', 'Full', 'Lower', 'Low', 'On', 'Off',
+    'Shake strength', 'How far the room rattles on hits and blasts. The Screen shake switch still turns it off completely.', 'Soft', 'Normal', 'Wild',
+    'Particles', 'Sparks, splats and smoke on screen at the same time.', 'Few', 'Lots', 'Bright flashes', 'White and red full screen flashes when something big happens.', 'Dimmed'];
   safe(() => { for (const s of LINES) if (!TEXT_LIT9.messages.includes(s)) TEXT_LIT9.messages.push(s); });
   window.T14 = (s) => sayF9(s);
+  const parts15 = () => { const v = +S().parts15; PART14.cap = v === 160 || v === 900 ? v : 480; };
+  parts15();
 
   /* ---------------- T2: the counter */
   const debugOn = () => /[?&]debug\b/.test(location.search) || S().debug14 === true;
@@ -53,9 +57,16 @@
     };
     const rq = row('screen', 'Render quality', 'Draws the game at a lower resolution. Faster on old phones, softer to look at.',
       [[1, 'Full'], [0.75, 'Lower'], [0.5, 'Low']], () => renderQ14(), (v) => { S().rq14 = v; safe(() => { View.layout(); if (G.map) for (const r of G.map.rooms) r.dirty = true; }); });
+    /* v15: three more choices for the screen. All of them are drawing only, so online every player keeps their own. */
+    const seg = (key, title, line, opts, def) => row('screen', title, line, opts, () => (S()[key] == null ? def : S()[key]), (v) => { S()[key] = v; parts15(); });
+    const more = [
+      seg('shakeK15', 'Shake strength', 'How far the room rattles on hits and blasts. The Screen shake switch still turns it off completely.', [[0.5, 'Soft'], [1, 'Normal'], [1.6, 'Wild']], 1),
+      seg('parts15', 'Particles', 'Sparks, splats and smoke on screen at the same time.', [[160, 'Few'], [480, 'Normal'], [900, 'Lots']], 480),
+      seg('flash15', 'Bright flashes', 'White and red full screen flashes when something big happens.', [[1, 'Normal'], [0.35, 'Dimmed'], [0, 'Off']], 1),
+    ];
     const dbg = row('play', 'Debug', 'A red counter in the corner: errors the game caught and kept going. For bug reports.',
       [[true, 'On'], [false, 'Off']], () => S().debug14 === true, (v) => { S().debug14 = v; });
     const ps0 = UI.paintSettings;
-    UI.paintSettings = function () { const r = ps0.apply(this, arguments); safe(() => { rq.paint14(); dbg.paint14(); }); return r; };
+    UI.paintSettings = function () { const r = ps0.apply(this, arguments); safe(() => { rq.paint14(); dbg.paint14(); for (const m of more) m.paint14(); parts15(); }); return r; };
   });
 })();

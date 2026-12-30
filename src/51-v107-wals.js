@@ -242,7 +242,7 @@
     const s = Math.max(0.3, Math.min((W - side * 2) / VIEW_W, (H - 20) / VIEW_H));
     if (s >= this.s) return;
     this.s = s; this.ox = (W - VIEW_W * s) / 2; this.oy = (H - VIEW_H * s) / 2;
-    this.darkK = Math.min(s * this.dpr, 1.6);
+    this.darkK = Math.min(s * this.dpr, 0.8);   /* v15: soft light holes only, a quarter of the pixels looks the same */
     this.dark.width = Math.max(1, Math.ceil(VIEW_W * this.darkK)); this.dark.height = Math.max(1, Math.ceil(VIEW_H * this.darkK));
     const kk = s * this.dpr; if (kk !== this.heartsK) { this.buildHearts(); this.heartsK = kk; }
     UI.place();

@@ -196,7 +196,7 @@
     if (!FX.low && !REDUCED) {
       // film grain, a new offset every frame
       const tile = grainTile();
-      const pat = c.createPattern(tile, 'repeat');
+      const pat = FX.pat || (FX.pat = c.createPattern(tile, 'repeat'));
       if (pat) {
         c.globalCompositeOperation = 'overlay'; c.globalAlpha = 0.055;
         const ox = (Math.random() * 128) | 0, oy = (Math.random() * 128) | 0;

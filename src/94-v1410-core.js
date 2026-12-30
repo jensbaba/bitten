@@ -248,7 +248,8 @@
       if (G.state !== 'play' || !G.player || !G.run) return;
       const n = ammo(G.player);
       c.save(); c.setTransform(View.dpr, 0, 0, View.dpr, 0, 0);
-      const x0 = 12, y0 = View.H - (Input.touchMode ? 150 : 20);
+      /* v15: above the floor name, which sits in the same corner and grows with the HUD on big screens */
+      const k15 = View.portrait ? 1 : clamp(Math.min(View.W / 1300, View.H / 780), 1, 1.9), x0 = 12, y0 = View.H - (Input.touchMode ? 150 : 14 + 22 * k15);
       c.font = '700 11px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textBaseline = 'middle';
       let x = x0;
       for (const [k, label, col] of TYPES) {
@@ -295,12 +296,14 @@
   });
 
   /* ---------------------------------------------------------------- death replay: the last 3 seconds */
+  // body points as one flat array: 30 recordings a second made thousands of tiny arrays for the garbage collector
+  const flat15 = (pts) => { if (!pts) return null; const a = new Float32Array(pts.length * 2); for (let i = 0; i < pts.length; i++) { a[i * 2] = pts[i].x; a[i * 2 + 1] = pts[i].y; } return a; };
   function record() {
     const room = G.room;
     const f = {
       room, t: G.t,
       pl: players14().map((P) => ({ P, x: P.x, y: P.y, hp: P.hp, dying: P.dying, aimX: P.aimX, aimY: P.aimY, lookX: P.lookX, lookY: P.lookY, hop: P.hop, hopH: P.hopH, vx: P.vx, vy: P.vy, squash: P.squash, recoil: P.recoil, dashT: P.dashT, inv: P.inv })),
-      sn: room.snakes.map((s) => ({ s, x: s.x, y: s.y, alive: s.alive, hp: s.hp, ang: s.ang, drawAng: s.drawAng, mouth: s.mouth, cloak: s.cloak, delay: s.delay, burrowed: s.burrowed, state: s.state, pts: s.pts ? s.pts.map((p) => (p ? [p.x, p.y] : null)) : null })),
+      sn: room.snakes.map((s) => ({ s, x: s.x, y: s.y, alive: s.alive, hp: s.hp, ang: s.ang, drawAng: s.drawAng, mouth: s.mouth, cloak: s.cloak, delay: s.delay, burrowed: s.burrowed, state: s.state, pts: flat15(s.pts) })),
       seeds: G.seeds.map((s) => Object.assign({}, s)),
       venom: G.venom.map((v) => Object.assign({}, v)),
     };
@@ -320,7 +323,7 @@
     const keepState = G.state, keepShake = G.shake;
     try {
       f.pl.forEach((q) => { for (const k of PL_KEYS) q.P[k] = q[k]; });
-      f.sn.forEach((q) => { for (const k of SN_KEYS) q.s[k] = q[k]; if (q.pts && q.s.pts) q.s.pts.forEach((p, i) => { if (p && q.pts[i]) { p.x = q.pts[i][0]; p.y = q.pts[i][1]; } }); });
+      f.sn.forEach((q) => { for (const k of SN_KEYS) q.s[k] = q[k]; if (q.pts && q.s.pts) q.s.pts.forEach((p, i) => { if (p && i * 2 + 1 < q.pts.length) { p.x = q.pts[i * 2]; p.y = q.pts[i * 2 + 1]; } }); });
       room.snakes = f.sn.map((q) => q.s); G.seeds = f.seeds; G.venom = f.venom; G.state = 'play'; G.shake = 0;
       replayOn = true;
       const c = cv.getContext('2d');

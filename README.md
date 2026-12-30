@@ -37,6 +37,7 @@ Needs Playwright with Chromium (`npm i -g playwright` or a local install).
 
 ```
 NODE_PATH=$(npm root -g) node test/phase0.js     # web layout: http, file://, phone, fonts, downloads
+NODE_PATH=$(npm root -g) node test/wild15.js     # every v15 powerup, curse, wild room and rule in a fight
 NODE_PATH=$(npm root -g) node test/net.js 60 3 --bot   # online: host + 3 guests, lockstep check
 ```
 
@@ -66,7 +67,8 @@ up to three others join with the code. The host picks the mode (any mode except 
   any message over 16 KB and closed the connection, so a run never started for a played save (the start message
   carries the host's save) and the first repair (it carries the room state) dropped the guest.
 * A guest that misses bundles asks the host again (`rs`); the host keeps the last 20 s.
-* Not supported: joining a run that already started (wait for the next one), Story and Daily online.
+* The screen draws between ticks, and a guest plays one to six ticks behind the earliest arrival, depending on how uneven the line is.
+* A player who dropped out can join the same room again and catches up. Not supported: joining a run you were not in, Story and Daily online.
 * `?net=local` swaps the network for a BroadcastChannel: two tabs of one browser, no internet (tests).
 
 ## Deploy

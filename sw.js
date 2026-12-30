@@ -3,9 +3,9 @@
    answers when the network fails or takes over 6 s. A push is live on the next load, nothing to bump by hand.
    Fonts, icons and the De Wals track: cache first, they do not change.
    BUILD is written by build.mjs (hash of the game files), so each build installs a fresh offline copy. */
-const BUILD = '4ac5912343';
+const BUILD = '2713275df8';
 const CACHE = 'bitten-nf-' + BUILD;
-const CHUNK_FILES = ["chunks/maker.js"];   /* written by build.mjs: the lazy chunks (src/01-chunks.js), cached for offline like the rest */
+const CHUNK_FILES = ["chunks/maker.js","chunks/wildart.js"];   /* written by build.mjs: the lazy chunks (src/01-chunks.js), cached for offline like the rest */
 const CORE = [
   './', 'bitten.js', 'net.js', 'vendor/peerjs.min.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png',

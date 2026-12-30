@@ -7,7 +7,7 @@ const BASS = [45, 50, 52, 45, 45, 50, 46, 40];
 const DRONE_ROOT = { cellar: 55, halls: 49, market: 51.91, kamer: 43.65, garden: 46.25 };
 
 const Sfx = {
-  ctx: null, master: null, verb: null, nbuf: null, on: true,
+  last15: {}, ctx: null, master: null, verb: null, nbuf: null, on: true,
   drone: null, musicOn: false, musicT: 0, musicI: 0,
 
   init() {
@@ -30,7 +30,7 @@ const Sfx = {
       const len = Math.floor(c.sampleRate * 2);
       const buf = c.createBuffer(1, len, c.sampleRate);
       const d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < len; i++) d[i] = RAND14.real() * 2 - 1;
       this.nbuf = buf;
       if (c.state === 'suspended') c.resume().catch(() => {});
     } catch (e) { this.ctx = null; }
@@ -75,14 +75,14 @@ const Sfx = {
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       src.connect(f); f.connect(g); g.connect(this.master);
       if (o.verb) g.connect(this.verb);
-      src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.05);
+      src.start(t0, RAND14.real() * 1.5); src.stop(t0 + dur + 0.05);
     } catch (e) { /* ignore */ }
   },
 
   // ---- game sounds ----
   blip(who) {
-    if (who === 'jens') this.tone(150 + Math.random() * 50, 0.05, { type: 'square', vol: 0.025, lp: 1100 });
-    else if (who === 'apple') this.tone(760 + Math.random() * 80, 0.04, { type: 'triangle', vol: 0.022 });
+    if (who === 'jens') this.tone(150 + RAND14.real() * 50, 0.05, { type: 'square', vol: 0.025, lp: 1100 });
+    else if (who === 'apple') this.tone(760 + RAND14.real() * 80, 0.04, { type: 'triangle', vol: 0.022 });
     else this.tone(420, 0.03, { type: 'sine', vol: 0.015 });
   },
   shoot() { this.tone(640, 0.07, { type: 'triangle', to: 360, vol: 0.06 }); this.noise(0.03, { f: 3200, vol: 0.025 }); },
@@ -134,7 +134,7 @@ const Sfx = {
   key() { [0, 7, 12].forEach((st, i) => this.tone(1175 * Math.pow(2, st / 12), 0.18, { type: 'triangle', vol: 0.04, delay: i * 0.06 })); },
   unlock() { this.tone(140, 0.3, { to: 70, vol: 0.25 }); this.noise(0.1, { filter: 'highpass', f: 2600, vol: 0.1 }); this.tone(880, 0.25, { type: 'triangle', vol: 0.05, delay: 0.12, verb: true }); },
   dash() { this.noise(0.22, { filter: 'bandpass', f: 900, fTo: 2600, q: 0.9, vol: 0.1 }); this.tone(300, 0.15, { to: 600, type: 'triangle', vol: 0.04 }); },
-  slotTick() { this.tone(1500 + Math.random() * 300, 0.03, { type: 'square', vol: 0.018, lp: 4000 }); },
+  slotTick() { this.tone(1500 + RAND14.real() * 300, 0.03, { type: 'square', vol: 0.018, lp: 4000 }); },
   crumble() { this.noise(0.5, { f: 400, fTo: 120, vol: 0.08, attack: 0.08 }); },
   collapse() { this.noise(0.6, { f: 700, fTo: 60, vol: 0.22 }); this.tone(70, 0.5, { to: 30, vol: 0.2 }); },
   roots() { this.noise(0.3, { filter: 'bandpass', f: 500, fTo: 200, q: 2, vol: 0.2 }); this.tone(90, 0.2, { to: 50, vol: 0.18 }); },
@@ -214,7 +214,7 @@ const Sfx = {
     }
   },
   box(midi, delay, vol) {
-    const f = 440 * Math.pow(2, (midi - 69) / 12) * (1 + (Math.random() - 0.5) * 0.009);
+    const f = 440 * Math.pow(2, (midi - 69) / 12) * (1 + (RAND14.real() - 0.5) * 0.009);
     this.tone(f, 1.5, { vol, delay: Math.max(0, delay), attack: 0.004, verb: true });
     this.tone(f * 2.01, 0.6, { vol: vol * 0.35, delay: Math.max(0, delay), attack: 0.003 });
   },

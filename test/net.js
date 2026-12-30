@@ -3,6 +3,7 @@
 // give the same state hash at every checkpoint (lockstep), no repairs needed, no page errors.
 // Usage: NODE_PATH=$(npm root -g) node test/net.js [seconds=30] [guests=1] [--bot]
 //        --bot: every tab plays with the regression bot (test/bot.js): fights, loot, doors, panels
+//        --wild [--plus]: the v15 rules turned up, to check that every wild powerup, curse and room stays in lockstep
 //        --exit: the first start room has an open hole under the apples, the next one the light (exit animations)
 const { launch, serve } = require('./lib');
 const { botInstall } = require('./bot');
@@ -31,6 +32,8 @@ const BOT = process.argv.includes('--bot'), EXIT = process.argv.includes('--exit
     pages.push(p);
   }
   const [H] = pages;
+  /* --wild: everything v15 at once (wild powerups only, 5 at the start, 2 curses, every fight a wild room, a powerup after each) */
+  if (process.argv.includes('--wild')) await H.evaluate((style) => { const c = window.__bitten.gm14.cfg(); c.style = style; Object.assign(c.p, { pool15: 2, gift15: 5, hex15: 2, wild15: 3, prize15: 1, more15: 1 }); if ('apples' in c.p) c.p.apples = 4; }, process.argv.includes('--plus') ? 'plus' : 'split');
   await H.evaluate(() => { window.__bitten.Save.data.mode = 'arcade'; window.__bitten.coop14.open(); window.__bitten.coop14.setTab('online'); window.__bitten.net14.host(); });
   await H.waitForFunction(() => window.__bitten.net14.S.code && /Waiting/.test(window.__bitten.net14.S.status));
   const code = await H.evaluate(() => window.__bitten.net14.S.code);

@@ -54,7 +54,7 @@ const REDUCED = mq('(prefers-reduced-motion: reduce)');
 const COARSE = mq('(pointer: coarse)') || ('ontouchstart' in window);
 
 /* ---- per-viewer progress (best effort, never required) ---- */
-const GAME_VERSION = '14.10', SAVE_FORMAT = 3, SAVE_KEY = 'bitten.v1', OPTS_KEY = 'bitten-v107-opts';
+const GAME_VERSION = '15.0', SAVE_FORMAT = 3, SAVE_KEY = 'bitten.v1', OPTS_KEY = 'bitten-v107-opts';
 const Save = {
   defaults() {
     return {
@@ -84,7 +84,12 @@ const Save = {
       if (typeof d.assist === 'boolean') D.assist = d.assist;
       if (typeof d.diff === 'string' && DIFFS[d.diff]) D.diff = d.diff;
       if (typeof d.mode === 'string' && MODES[d.mode]) D.mode = d.mode;
-      if (d.settings && typeof d.settings === 'object') for (const k in d.settings) if (typeof d.settings[k] === 'boolean' || (k.startsWith('skin_') && typeof d.settings[k] === 'number' && isFinite(d.settings[k]))) D.settings[k] = d.settings[k];
+      if (d.settings && typeof d.settings === 'object') for (const k in d.settings) {
+        /* v15: numbers, short texts and lists of texts too. Only switches came back before, so Render quality, the short
+           descriptions and the coop names were forgotten on every reload */
+        const v = d.settings[k], t = typeof v;
+        if (t === 'boolean' || (t === 'number' && isFinite(v)) || (t === 'string' && v.length < 200) || (Array.isArray(v) && v.length < 20 && v.every((x) => typeof x === 'string'))) D.settings[k] = v;
+      }
     }
     if (d.daily && typeof d.daily === 'object' && typeof d.daily.day === 'string') {
       if (d.daily.day > D.daily.day) D.daily = { day: d.daily.day, best: num(d.daily.best), won: !!d.daily.won };
@@ -203,6 +208,7 @@ async function saveFile14(name, txt, dlP) {
 const Hooks = {
   lists: Object.create(null),
   cores: Object.create(null),
+  chains: Object.create(null),
   install(obj, key, name) {
     const core = obj[key];
     this.cores[name] = core;
@@ -218,11 +224,20 @@ const Hooks = {
   call(name, self, args) {
     const L = this.lists[name], core = this.cores[name];
     if (!L.length) return core.apply(self, args);
-    const step = (i) => (i < 0 ? core : function () {
-      const a = [step(i - 1)]; for (let k = 0; k < arguments.length; k++) a.push(arguments[k]);
-      return L[i].fn.apply(this, a);
-    });
-    return step(L.length - 1).apply(self, args);
+    // v15: the chain is built once (and again when a layer or the core changes), not on every call: no garbage per frame
+    let ch = this.chains[name];
+    if (!ch || ch.n !== L.length || ch.core !== core || ch.L !== L) {
+      let f = core;
+      for (let i = 0; i < L.length; i++) {
+        const inner = f, at = i;
+        f = function () {
+          const n = arguments.length, a = new Array(n + 1); a[0] = inner; for (let k = 0; k < n; k++) a[k + 1] = arguments[k];
+          return L[at].fn.apply(this, a);
+        };
+      }
+      ch = this.chains[name] = { n: L.length, core, L, f };
+    }
+    return ch.f.apply(self, args);
   },
   order(name) { return (this.lists[name] || []).map((h) => h.label).reverse(); },
 };
@@ -272,6 +287,50 @@ function gameRandOn() {
   RAND14.on = true; RAND14.out = Math.random; Math.random = G.rng;
 }
 function gameRandOff() { if (!RAND14.on) return; RAND14.on = false; Math.random = RAND14.out; }
+/* v15: timers the game starts during a step count game time. On the browser clock a timer kept running while the game was
+   paused, and its callback then saw "not playing" and dropped what it had to do: a powerup from the Tycoon Dropper or a
+   downgrade from a pump was gone for good. Held while the pause, sell or contract screen is open. Callbacks draw from
+   G.rng like the step that started them, so a seeded run stays the same run. Online, net.js has its own tick timers. */
+const TIME15 = {
+  set: window.setTimeout.bind(window), list: [], id: 0, t: 0, on: 0, keep: null,
+  sim(fn, ms) {
+    if (typeof fn !== 'function') return TIME15.set.apply(window, arguments);
+    const id = 's' + (++TIME15.id), args = [].slice.call(arguments, 2);
+    TIME15.list.push({ id, at: TIME15.t + Math.max(0, +ms || 0) / 1000, fn, args });
+    return id;
+  },
+  inside(fn) {
+    const T0 = TIME15; T0.on++; if (T0.on === 1) { T0.keep = window.setTimeout; window.setTimeout = T0.sim; }
+    try { return fn(); } finally { T0.on--; if (!T0.on) window.setTimeout = T0.keep; }
+  },
+  /* run fn with the browser's own timers, also inside a step (banners, cards, saving) */
+  real(fn) {
+    if (!TIME15.on) return fn();
+    const k = window.setTimeout; window.setTimeout = TIME15.keep;
+    try { return fn(); } finally { window.setTimeout = k; }
+  },
+  held() { return G.state === 'pause' || G.state === 'sell' || G.state === 'contract'; },
+  run(dt) {
+    if (this.held()) return;
+    this.t += dt;
+    if (!this.list.length) return;
+    const due = this.list.filter((q) => q.at <= this.t);
+    if (!due.length) return;
+    this.list = this.list.filter((q) => q.at > this.t);
+    due.sort((a, b) => a.at - b.at);
+    for (const q of due) {
+      const play = G.state === 'play'; if (play) gameRandOn();
+      try { this.inside(() => q.fn.apply(window, q.args)); } catch (e) { errNote14(e, 'timer'); } finally { if (play) gameRandOff(); }
+    }
+  },
+};
+{
+  const ct0 = window.clearTimeout.bind(window);
+  window.clearTimeout = function (id) {
+    if (typeof id === 'string' && id[0] === 's') { const i = TIME15.list.findIndex((q) => q.id === id); if (i >= 0) TIME15.list.splice(i, 1); return undefined; }
+    return ct0(id);
+  };
+}
 const vrnd = (a = 1, b) => (b === undefined ? RAND14.real() * a : a + RAND14.real() * (b - a));
 
 /* P4 (v14.0): Render quality scales the canvas backing store (1, 0.75 or 0.5 of the screen pixels) */
